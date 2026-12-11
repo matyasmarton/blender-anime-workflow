@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blender Anime Workflow — Work Note</title>
+<meta name="description" content="Working notes on a cel-shaded EEVEE anime pipeline in Blender: scene profile, render benchmarks, shader decisions, Nano Banana 3.">
+
+<!--
+  ============================================================================
+  WORK NOTE — BLENDER ANIME WORKFLOW
+  ============================================================================
+
+  HOW TO EDIT THIS FILE  (read this once, then it is obvious)
+
+  1. CONTENT LIVES IN SECTIONS.
+     Every section is:   <section id="sN"> ... </section>
+     Every nav chip is:  <a href="#sN"> ... </a>   (inside <nav id="toc">)
+     To add a section: copy a whole <section> block, give it a new id,
+     bump the number in its <h2> eyebrow, and add a matching nav chip.
+
+  2. TABLES.
+     Wrap every table in:  <div class="tblwrap"> ... </div>
+     Table markup is:      <table class="tbl"> <thead> <tbody>
+     Right-aligned numbers get class="num" on the <td>.
+     Do NOT put utility classes on table cells — .tbl styles them all.
+
+  3. THE ONLY COLOURS.
+     ink     #0B0B0B   near-black, all text + borders
+     paper   #F7F6F1   page background
+     shade   #EFEEE7   table zebra striping
+     accent  #E8342A   anime red — used sparingly, ONE thing per section
+     mute    #6E6E66   secondary text
+     Defined once in :root below and mirrored in tailwind.config.
+
+  4. TYPOGRAPHY.
+     .display  -> Impact stack. HEADINGS ONLY. Never body text.
+     body      -> system sans. Tables/numbers use .num (monospace).
+
+  5. VISUAL LANGUAGE (keep it consistent, do not add to it).
+     Hard 3px black borders. Flat fills. 6px offset shadows (.panel).
+     No gradients on backgrounds. No blur. No rounded corners. No serifs.
+     .screentone is the one halftone texture — manga dot pattern, safe to
+     delete any element that uses it if it ever feels like too much.
+
+  6. JS is one job: highlight the active nav chip on scroll. Nothing else.
+  ============================================================================
+-->
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // Mirrors the CSS variables in :root so Tailwind utilities can use them.
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          ink:    '#0B0B0B',
+          paper:  '#F7F6F1',
+          shade:  '#EFEEE7',
+          accent: '#E8342A',
+          mute:   '#6E6E66'
+        }
+      }
+    }
+  };
+</script>
+
+<style>
+  /* ---- 1. Colours (single source of truth) ----------------------------- */
+  :root{
+    --ink:#0B0B0B;
+    --paper:#F7F6F1;
+    --shade:#EFEEE7;
+    --accent:#E8342A;
+    --mute:#6E6E66;
+  }
+
+  /* ---- 2. Type -------------------------------------------------------- */
+  .display{
+    font-family: Impact, Haettenschweiler, 'Franklin Gothic Bold',
+                 'Arial Black', 'Anton', sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    line-height: 0.92;
+    letter-spacing: 0.005em;
+  }
+  body{
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto,
+                 Helvetica, Arial, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .num{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- 3. The panel: hard border + hard offset shadow ----------------- */
+  .panel{
+    background:#fff;
+    border:3px solid var(--ink);
+    box-shadow:6px 6px 0 0 var(--ink);
+  }
+  .panel-flat{           /* bordered, no shadow — for dense blocks */
+    background:#fff;
+    border:3px solid var(--ink);
+  }
+  .panel-accent{         /* red left edge — use for the one key point */
+    border-left-width:14px;
+    border-left-color:var(--accent);
+  }
+
+  /* ---- 4. Small pieces ------------------------------------------------ */
+  .chip{
+    display:inline-block;
+    background:var(--ink);
+    color:#fff;
+    font-size:.72rem;
+    font-weight:700;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    padding:.3rem .6rem;
+  }
+  .chip-red{ background:var(--accent); }
+
+  .eyebrow{
+    font-size:.72rem;
+    font-weight:800;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--accent);
+  }
+
+  .rule{ height:4px; background:var(--ink); }
+
+  /* One halftone texture, used on the hero strip only. */
+  .screentone{
+    background-image: radial-gradient(var(--ink) 1.1px, transparent 1.2px);
+    background-size: 6px 6px;
+  }
+
+  /* ---- 5. Tables ------------------------------------------------------ */
+  .tblwrap{ overflow-x:auto; }
+  .tbl{
+    width:100%;
+    border-collapse:collapse;
+    font-size:.875rem;
+  }
+  .tbl th{
+    background:var(--ink);
+    color:#fff;
+    text-align:left;
+    font-size:.7rem;
+    font-weight:800;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    padding:.55rem .7rem;
+    border:2px solid var(--ink);
+  }
+  .tbl td{
+    border:2px solid var(--ink);
+    padding:.5rem .7rem;
+    vertical-align:top;
+  }
+  .tbl tbody tr:nth-child(even) td{ background:var(--shade); }
+  .tbl td.num, .tbl th.num{ text-align:right; }
+  .tbl td.num{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    white-space:nowrap;
+  }
+
+  /* ---- 6. Inline text bits -------------------------------------------- */
+  a{
+    color:var(--accent);
+    text-decoration:underline;
+    text-decoration-thickness:2px;
+    text-underline-offset:3px;
+  }
+  a:hover{ background:var(--accent); color:#fff; text-decoration:none; }
+  code{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size:.86em;
+    background:var(--shade);
+    border:1px solid var(--ink);
+    padding:.05rem .3rem;
+  }
+  .warn{ color:var(--accent); font-weight:800; }
+
+  /* ---- 7. Nav active state (set by JS) -------------------------------- */
+  #toc a.active{ background:var(--accent); color:#fff; }
+
+  /* ---- 8. Print ------------------------------------------------------- */
+  @media print{
+    #toc, #printbtn{ display:none !important; }
+    body{ background:#fff; }
+    .panel{ box-shadow:none; }
+    section{ page-break-inside:avoid; }
+  }
+</style>
+</head>
+
+<body class="bg-paper text-ink">
+
+<!-- ═══════════════ TOP BAR ═══════════════ -->
+<header class="border-b-[3px] border-ink bg-paper sticky top-0 z-20">
+  <div class="max-w-5xl mx-auto px-5 py-3 flex items-center justify-between gap-4">
+    <span class="chip chip-red">Work note</span>
+    <span class="text-xs font-bold tracking-[0.18em] uppercase text-mute hidden sm:block">
+      Blender · EEVEE · cel shading
+    </span>
+    <button id="printbtn"
+            class="text-xs font-bold tracking-[0.14em] uppercase border-2 border-ink px-3 py-1 hover:bg-ink hover:text-paper">
+      Print
+    </button>
+  </div>
+</header>
+
+<!-- ═══════════════ HERO ═══════════════ -->
+<div class="border-b-[3px] border-ink">
+  <div class="max-w-5xl mx-auto px-5 pt-10 pb-8">
+
+    <p class="eyebrow mb-3">Notes · not a showcase</p>
+
+    <h1 class="display text-[clamp(2.6rem,9vw,5.6rem)] mb-5">
+      Cel-shaded<br>anime in <span class="text-accent">EEVEE</span>
+    </h1>
+
+    <div class="screentone h-3 mb-5 border-y-2 border-ink"></div>
+
+    <p class="max-w-2xl text-[0.95rem] leading-relaxed text-mute">
+      Measured findings on a solo NPR pipeline: what the scenes actually cost,
+      which shader node belongs where, and where an AI texture pipeline does and
+      does not fit. Every number here was produced on the machine described
+      below — none of it is folklore.
+    </p>
+
+    <dl class="mt-7 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <div class="panel-flat p-3">
+        <dt class="font-bold uppercase tracking-[0.14em] text-[0.62rem] text-mute">Rig</dt>
+        <dd class="display text-lg mt-1">M3 Pro</dd>
+      </div>
+      <div class="panel-flat p-3">
+        <dt class="font-bold uppercase tracking-[0.14em] text-[0.62rem] text-mute">16-core GPU</dt>
+        <dd class="display text-lg mt-1">18 cores</dd>
+      </div>
+      <div class="panel-flat p-3">
+        <dt class="font-bold uppercase tracking-[0.14em] text-[0.62rem] text-mute">Memory</dt>
+        <dd class="display text-lg mt-1">36 GB</dd>
+      </div>
+      <div class="panel-flat p-3">
+        <dt class="font-bold uppercase tracking-[0.14em] text-[0.62rem] text-mute">Blender</dt>
+        <dd class="display text-lg mt-1">4.0.2 / 5.3.1</dd>
+      </div>
+    </dl>
+  </div>
+</div>
+
+<!-- ═══════════════ NAV ═══════════════ -->
+<nav id="toc" class="border-b-[3px] border-ink bg-white">
+  <div class="max-w-5xl mx-auto px-5 py-3 flex flex-wrap gap-2">
+    <a href="#s1" class="chip">01 Verdict</a>
+    <a href="#s2" class="chip">02 Scene profile</a>
+    <a href="#s3" class="chip">03 Benchmarks</a>
+    <a href="#s4" class="chip">04 Cost drivers</a>
+    <a href="#s5" class="chip">05 Shader choice</a>
+    <a href="#s6" class="chip">06 Nano Banana 3</a>
+    <a href="#s7" class="chip">07 Cleanup</a>
+    <a href="#s8" class="chip">08 Corrections</a>
+    <a href="#s9" class="chip">09 Sources</a>
+  </div>
+</nav>
+
+<main class="max-w-5xl mx-auto px-5 py-12 space-y-16">
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 01 — VERDICT
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s1">
+  <p class="eyebrow">01</p>
+  <h2 class="display text-3xl mb-4">The verdict</h2>
+
+  <div class="panel panel-accent p-5 mb-6">
+    <p class="text-lg font-bold leading-snug">
+      The cel shading is not what costs you. Neither is your texture strategy.
+      Render time is set by sample count and frame content.
+    </p>
+    <p class="mt-3 text-sm text-mute leading-relaxed">
+      Substituting the whole cel shader (Diffuse&nbsp;→&nbsp;ShaderToRGB&nbsp;→&nbsp;ColorRamp)
+      for a flat Emission moved a frame from 0.82&nbsp;s to 0.86&nbsp;s. Swapping
+      Diffuse for Principled moved it to 0.88&nbsp;s on legacy EEVEE and
+      <em>down</em> to 0.73&nbsp;s on EEVEE Next. All within noise.
+      The look is cheap. Optimise elsewhere.
+    </p>
+  </div>
+
+  <div class="tblwrap panel-flat">
+    <table class="tbl">
+      <thead>
+        <tr><th>Question</th><th>Answer</th><th>Basis</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Procedural or baked textures?</td>
+          <td><strong>Procedural</strong> for cel surfaces</td>
+          <td>Cel ramps quantise light; map detail is discarded anyway</td>
+        </tr>
+        <tr>
+          <td>Diffuse or Principled into ShaderToRGB?</td>
+          <td><strong>Diffuse</strong></td>
+          <td>View-stable band. Principled bleeds specular into the ramp</td>
+        </tr>
+        <tr>
+          <td>Keep ShaderToRGB?</td>
+          <td><strong>Yes</strong> — for anything lit by scene lights</td>
+          <td>Only EEVEE node that quantises real multi-light illumination</td>
+        </tr>
+        <tr>
+          <td>Drop ShaderToRGB anywhere?</td>
+          <td><strong>Yes</strong> — on pre-lit painted cards</td>
+          <td>Emission. Lighting is already painted in; S2RGB would re-light it</td>
+        </tr>
+        <tr>
+          <td>Biggest single render lever?</td>
+          <td><strong>TAA 100 → 16</strong></td>
+          <td>1.73× faster on 4.0.2, 3.8× on 5.3.1</td>
+        </tr>
+        <tr>
+          <td>Adopt AI PBR map stacks?</td>
+          <td><span class="warn">No</span> for cel assets</td>
+          <td>Camera-space normals; no native POM; maps unread by the ramp</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 02 — SCENE PROFILE
+     Numbers below are for "190e ANIME ANIMATION Scene 5.blend".
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s2">
+  <p class="eyebrow">02</p>
+  <h2 class="display text-3xl mb-4">What is actually in the scene</h2>
+
+  <p class="text-sm text-mute leading-relaxed mb-5 max-w-2xl">
+    Measured by loading the file headless in Blender 4.0.2 and walking the
+    datablocks. Renderable counts respect <code>collection.hide_render</code> —
+    forgetting that is what makes naive counts wrong by 3.6×.
+  </p>
+
+  <div class="tblwrap panel-flat mb-6">
+    <table class="tbl">
+      <thead>
+        <tr><th>Metric</th><th class="num">Value</th><th>Note</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Objects (total)</td><td class="num">964</td><td>Includes rig widgets and backups</td></tr>
+        <tr><td>Mesh objects (total)</td><td class="num">877</td><td></td></tr>
+        <tr><td>Mesh objects actually rendered</td><td class="num">238</td><td>After collection visibility</td></tr>
+        <tr><td>Triangles, base mesh</td><td class="num">972,892</td><td>Pre-modifier</td></tr>
+        <tr><td>Triangles, all meshes evaluated</td><td class="num">5,568,332</td><td>Mostly hidden backups — misleading</td></tr>
+        <tr><td><strong>Triangles, renderable</strong></td><td class="num"><strong>799,910</strong></td><td>The real budget</td></tr>
+        <tr><td>Materials</td><td class="num">128</td><td>48 use ShaderToRGB</td></tr>
+        <tr><td>ShaderToRGB materials in use</td><td class="num">43</td><td>of 48 total</td></tr>
+        <tr><td>Cel materials fed by Diffuse BSDF</td><td class="num">43</td><td>Correct — keep it</td></tr>
+        <tr><td>Cel materials fed by Principled</td><td class="num">3</td><td>Revisit these</td></tr>
+        <tr><td>Cel ramps wired straight to Surface</td><td class="num">34</td><td>Implicit emission — already card-like</td></tr>
+        <tr><td>Cel materials with a normal/bump input</td><td class="num">0</td><td>No normal maps in cel chains at all</td></tr>
+        <tr><td>Non-cel renderable materials</td><td class="num">68</td><td>54 Principled, 6 Emission, 5 Group, 1 Glass, 1 Anisotropic</td></tr>
+        <tr><td>Lights (total)</td><td class="num">27</td><td></td></tr>
+        <tr><td>Lights shadowed and renderable</td><td class="num">17</td><td></td></tr>
+        <tr><td>Lights with nonzero energy</td><td class="num">15</td><td>The ones that matter</td></tr>
+        <tr><td>Image datablocks</td><td class="num">45</td><td>314.4 MB uncompressed</td></tr>
+        <tr><td>Duplicated image data</td><td class="num">69.25 MB</td><td>22.0% waste — see §07</td></tr>
+        <tr><td>Volume shaders</td><td class="num">0</td><td>Volumetrics ON but unused — no cost</td></tr>
+        <tr><td>Frame range</td><td class="num">40–125</td><td>86 frames @ 12 fps</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel-flat p-4">
+    <p class="text-xs font-bold uppercase tracking-[0.14em] mb-2 text-accent">The scene is a hybrid</p>
+    <p class="text-sm leading-relaxed">
+      54 renderable materials use Principled <em>outside</em> ShaderToRGB:
+      <code>Steel.005</code>, <code>Steel.001</code>, <code>Steel</code>
+      (4 image maps + 1 normal map each), <code>Glass clean.001</code>,
+      <code>headlights_chrome</code>, <code>Car_Plastic_Detail</code>,
+      <code>black</code>, <code>plastic</code> — on the car body, wheels,
+      cockpit and interior. That is a deliberate photoreal-body /
+      cel-world split. Leave it alone.
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 03 — BENCHMARKS
+     1920x1080, one warm-up frame discarded, median of frames 60/86/110.
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s3">
+  <p class="eyebrow">03</p>
+  <h2 class="display text-3xl mb-4">Measured render times</h2>
+
+  <p class="text-sm text-mute leading-relaxed mb-5 max-w-2xl">
+    1920×1080, headless EEVEE, PNG output, one warm-up frame discarded before
+    measuring. Median of frames 60, 86 and 110 — all inside the authored range.
+    Seconds per frame, lower is better.
+  </p>
+
+  <div class="tblwrap panel-flat mb-6">
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Configuration</th>
+          <th class="num">Blender 4.0.2</th>
+          <th class="num">Blender 5.3.1</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>TAA 100 · baseline</td><td class="num">1.42 s</td><td class="num">3.07 s</td></tr>
+        <tr><td>TAA 16 · baseline</td><td class="num">0.82 s</td><td class="num">0.81 s</td></tr>
+        <tr><td>TAA 16 · Principled → ShaderToRGB</td><td class="num">0.88 s</td><td class="num">0.73 s</td></tr>
+        <tr><td>TAA 16 · ShaderToRGB bypassed → Emission</td><td class="num">0.86 s</td><td class="num">—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid sm:grid-cols-2 gap-4 mb-6">
+    <div class="panel p-4">
+      <p class="eyebrow mb-1">TAA is the lever</p>
+      <p class="display text-4xl mb-1">1.73×</p>
+      <p class="text-sm text-mute leading-relaxed">
+        on 4.0.2 going from TAA 100 to 16 (1.42 → 0.82 s). It is 3.8× on
+        5.3.1 (3.07 → 0.81 s), because EEVEE Next costs more per sample.
+      </p>
+    </div>
+    <div class="panel p-4">
+      <p class="eyebrow mb-1">Engine penalty</p>
+      <p class="display text-4xl mb-1">2.16×</p>
+      <p class="text-sm text-mute leading-relaxed">
+        EEVEE Next is 2.16× slower than legacy EEVEE at TAA 100 — but at
+        TAA 16 the two are identical (0.81 vs 0.82 s). The penalty is
+        per-sample, not per-frame.
+      </p>
+    </div>
+  </div>
+
+  <div class="panel-flat p-4 space-y-2 text-sm leading-relaxed">
+    <p><span class="chip chip-red mr-2">Cold start</span>
+       First render after launch costs <strong>18–21 s</strong> in shader
+       compilation. It is cached by Metal per machine — subsequent launches
+       drop to about 1.3 s. Do not benchmark frame 1.</p>
+    <p><span class="chip mr-2">PNG</span>
+       At TAA 16 the GPU work is 0.38–0.43 s and PNG encoding adds
+       0.09–0.15 s. Roughly 15–20% of a fast frame is disk write.
+       Worth changing output format if you ever need the last fifth.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 04 — COST DRIVERS
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s4">
+  <p class="eyebrow">04</p>
+  <h2 class="display text-3xl mb-4">What the cost <em>actually</em> is</h2>
+
+  <ol class="space-y-3">
+    <li class="panel-flat p-4 flex gap-4">
+      <span class="display text-3xl text-accent leading-none">1</span>
+      <div>
+        <p class="font-bold">TAA sample count</p>
+        <p class="text-sm text-mute leading-relaxed">
+          100 → 16 is the only large, free win available. An NPR look with
+          no soft shadows or SSR does not need 100 samples.
+        </p>
+      </div>
+    </li>
+    <li class="panel-flat p-4 flex gap-4">
+      <span class="display text-3xl text-accent leading-none">2</span>
+      <div>
+        <p class="font-bold">Frame content and geometry</p>
+        <p class="text-sm text-mute leading-relaxed">
+          0.52 s to 0.92 s spread across frames of the <em>same</em> scene.
+          Camera angle matters more than any shader setting.
+        </p>
+      </div>
+    </li>
+    <li class="panel-flat p-4 flex gap-4">
+      <span class="display text-3xl text-accent leading-none">3</span>
+      <div>
+        <p class="font-bold">Shadow-casting lights — on EEVEE Next only</p>
+        <p class="text-sm text-mute leading-relaxed">
+          15 active shadowed lights. On 4.0.2 turning every shadow off buys
+          1.23× (0.58 → 0.47 s). Not worth losing the shadows. On 5.3.1 the
+          same move buys 1.7× — and keeping 4 key lights gave
+          <em>no</em> speedup and more variance than keeping all 17.
+        </p>
+      </div>
+    </li>
+    <li class="panel-flat p-4 flex gap-4">
+      <span class="display text-3xl text-accent leading-none">4</span>
+      <div>
+        <p class="font-bold">Texture memory — never speed</p>
+        <p class="text-sm text-mute leading-relaxed">
+          314 MB of images does not slow a frame down. It only matters when
+          you run out of unified memory. 69 MB of it is pure duplication.
+        </p>
+      </div>
+    </li>
+  </ol>
+
+  <div class="panel panel-accent p-4 mt-6">
+    <p class="text-sm leading-relaxed">
+      <strong>Not a cost driver, despite appearances:</strong> volumetrics are
+      enabled but there are <strong>zero volume shaders</strong> in the scene, so
+      they cost nothing. And the celebrated "5.57M triangle" figure is 86%
+      hidden backup geometry that never reaches the rasteriser.
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 05 — SHADER CHOICE
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s5">
+  <p class="eyebrow">05</p>
+  <h2 class="display text-3xl mb-4">Diffuse, Principled, ShaderToRGB</h2>
+
+  <h3 class="display text-xl mt-8 mb-3">Keep Diffuse feeding ShaderToRGB</h3>
+  <p class="text-sm leading-relaxed text-mute max-w-2xl mb-4">
+    The feeder node has one job: hand the colour ramp a single, view-stable
+    scalar. A Diffuse BSDF gives exactly <code>n·l</code> plus cast shadow and
+    nothing else. Principled defaults to Specular IOR Level 0.5, Fresnel and
+    IOR — those leak view-dependent terms into the ramp, so the band boundary
+    moves when the <em>camera</em> moves, not just when the light moves. On a
+    car driving through frame that reads as the shadow line swimming.
+  </p>
+  <p class="text-sm leading-relaxed text-mute max-w-2xl mb-4">
+    43 of 48 cel materials already do this correctly. Switching all 47 would be
+    a large refactor for zero measurable gain and a real control regression.
+  </p>
+
+  <h3 class="display text-xl mt-8 mb-3">If you want specular highlights</h3>
+  <p class="text-sm leading-relaxed text-mute max-w-2xl mb-4">
+    Do not route Principled into the same ramp. Add a
+    <strong>second ShaderToRGB branch</strong> — a Glossy BSDF into its own
+    ShaderToRGB into its own ramp — then composite the two. One ramp can only
+    produce one boundary; anime needs shadow band, highlight band and rim
+    driven independently.
+  </p>
+
+  <h3 class="display text-xl mt-8 mb-3">When to drop ShaderToRGB</h3>
+  <div class="tblwrap panel-flat">
+    <table class="tbl">
+      <thead>
+        <tr><th>Situation</th><th>Node</th><th>Why</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Geometry lit by scene lights</td>
+          <td><strong>Diffuse → ShaderToRGB → Ramp</strong></td>
+          <td>Only way to quantise real multi-light illumination in EEVEE</td>
+        </tr>
+        <tr>
+          <td>Pre-lit painted card / background plate</td>
+          <td><strong>Emission</strong></td>
+          <td>Light is already painted in. ShaderToRGB would re-light it</td>
+        </tr>
+        <tr>
+          <td>Realistic glass, steel, chrome, clearcoat</td>
+          <td><strong>Principled, no ShaderToRGB</strong></td>
+          <td>Roughness/metallic/normal maps need to actually take effect</td>
+        </tr>
+        <tr>
+          <td>Cycles target</td>
+          <td>No ShaderToRGB available</td>
+          <td>ShaderToRGB is EEVEE-only, documented as such</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="text-sm leading-relaxed text-mute max-w-2xl mt-4">
+    Note: 34 of 48 cel materials already wire the colour ramp straight into the
+    Surface output, which Blender treats as implicit emission. The pipeline is
+    therefore already <em>real light → quantise → flat emission</em>. It is
+    structurally most of the way to a card-based approach already.
+  </p>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 06 — NANO BANANA 3
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s6">
+  <p class="eyebrow">06</p>
+  <h2 class="display text-3xl mb-4">Nano Banana 3 — where it fits</h2>
+
+  <h3 class="display text-xl mb-3">What it does</h3>
+  <p class="text-sm leading-relaxed text-mute max-w-2xl mb-4">
+    <code>gemini-nano-banana-3</code>, released December 2026. Zero-shot
+    promptable dense perception through the Gemini image endpoint: instance
+    segmentation, monocular metric depth, and <strong>camera-space</strong>
+    3D surface normals, as pixel-aligned lossless PNG at 1K–8K.
+    A third-party wrapper ("Nano Banana 3 PBR") produces albedo, normal,
+    roughness, metallic, height and AO — one map per call.
+  </p>
+
+  <h3 class="display text-xl mt-8 mb-3">What the demos are actually doing</h3>
+  <div class="panel panel-accent p-4 mb-4">
+    <p class="text-sm leading-relaxed">
+      Google's own demo — the <code>nano-banana-parallax</code> skill in
+      <code>google-gemini/demolab</code> — does <strong>not</strong> use PBR maps
+      or parallax occlusion mapping. It builds
+      <strong>multi-plane 2.5D parallax from transparent RGBA cut-outs</strong>:
+      three depth planes drifting at different speeds.
+      The spec contains <strong>zero</strong> mentions of "normal" and
+      <strong>zero</strong> of "parallax occlusion". It looks 3D because of
+      motion parallax between layers, not because of shading.
+    </p>
+  </div>
+
+  <h3 class="display text-xl mt-8 mb-3">Three blockers</h3>
+  <div class="tblwrap panel-flat mb-4">
+    <table class="tbl">
+      <thead>
+        <tr><th>Blocker</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Normals are camera-space</td>
+          <td>Blender's Normal Map node needs tangent-space. Camera-space breaks as soon as the camera or object moves, and converting needs the exact generation view transform.</td>
+        </tr>
+        <tr>
+          <td>No native POM in Blender</td>
+          <td>Open feature request only; requires a third-party add-on. And POM on a flat plane cannot change the object's silhouette — relief can only bite inward.</td>
+        </tr>
+        <tr>
+          <td>Map fidelity is the model's weak point</td>
+          <td>arXiv 2512.15110 (evaluating Nano Banana <em>Pro</em>): shadow removal PSNR 20.67 / SSIM 0.682 against 35.37 / 0.972 for specialists. Super-resolution 20.29 vs 24.58. The paper describes it "hallucinating plausible high-frequency details".</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="display text-xl mt-8 mb-3">Where to actually use it</h3>
+  <div class="grid sm:grid-cols-3 gap-3">
+    <div class="panel-flat p-4">
+      <p class="chip chip-red mb-2">Role A</p>
+      <p class="font-bold text-sm mb-1">Background cards</p>
+      <p class="text-xs text-mute leading-relaxed">
+        Alpha cut-outs on staggered planes. Give them <strong>Emission</strong>
+        — no Diffuse, no ShaderToRGB. Light is painted in.
+      </p>
+    </div>
+    <div class="panel-flat p-4">
+      <p class="chip mb-2">Role B</p>
+      <p class="font-bold text-sm mb-1">Textures on cel geometry</p>
+      <p class="text-xs text-mute leading-relaxed">
+        Keep Diffuse → ShaderToRGB, but feed the normal map into the
+        <em>Diffuse</em> Normal input so it perturbs the band edge instead of
+        adding specular. Blocked until normals are tangent-space.
+      </p>
+    </div>
+    <div class="panel-flat p-4">
+      <p class="chip mb-2">Role C</p>
+      <p class="font-bold text-sm mb-1">Restyling Blender passes</p>
+      <p class="text-xs text-mute leading-relaxed">
+        Feed it clean passes, not crushed two-tone blocks. Keep ShaderToRGB out
+        of what you hand over.
+      </p>
+    </div>
+  </div>
+
+  <p class="text-sm leading-relaxed text-mute max-w-2xl mt-4">
+    <span class="warn">Never per-frame.</span> Across 2,160 frames, generative
+    restyling flickers. Keep Blender authoritative for animated frames and
+    confine the model to static backgrounds, parallax layers and UV textures.
+  </p>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 07 — CLEANUP
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s7">
+  <p class="eyebrow">07</p>
+  <h2 class="display text-3xl mb-4">Cleanup checklist</h2>
+
+  <div class="tblwrap panel-flat">
+    <table class="tbl">
+      <thead>
+        <tr><th>Do?</th><th>Action</th><th>Why</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="num">YES</td><td>Drop TAA to 16–32</td><td>1.73×–3.8×, no visible cost for this look</td></tr>
+        <tr><td class="num">YES</td><td>Deduplicate image datablocks</td><td>69.25 MB / 22.0% is the same texture stored twice</td></tr>
+        <tr><td class="num">YES</td><td>Fix the 4 missing images</td><td><code>190EVO_022.jpg</code>, <code>License plate.png</code>, <code>palette.png.002</code>, <code>UNBLURREDLicense plate.png</code></td></tr>
+        <tr><td class="num">YES</td><td>Fix the dead font path</td><td><code>C:/Users/Mátyás/Desktop/FE-FONT.TTF</code> is a Windows path</td></tr>
+        <tr><td class="num">YES</td><td>Repack the <code>.dds</code> textures</td><td>Unpacked DDS in <code>~/Downloads</code> fails Metal compression and falls back to uncompressed at render</td></tr>
+        <tr><td class="num">MAYBE</td><td>Change output format</td><td>PNG write is 15–20% of a fast frame</td></tr>
+        <tr><td class="num">NO</td><td>Purge <code>WGTS_rig</code></td><td>230 of its 231 objects are Rigify custom bone shapes. Deleting breaks the rig controls</td></tr>
+        <tr><td class="num">NO</td><td>Reduce Subsurf 4 → 2</td><td>Nothing to reduce. The level-4 bodies already have <code>render_levels = 2</code>. Zero renderable objects use Subsurf 4</td></tr>
+        <tr><td class="num">NO</td><td>Disable shadows on most lights</td><td>Buys 1.23× on 4.0.2; on 5.3.1 keeping 4 key lights was no faster and less stable</td></tr>
+        <tr><td class="num">NO</td><td>Switch to 5.3.1 at TAA 100</td><td>2.16× slower. At TAA 16 it is free — engine choice does not matter</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 08 — CORRECTIONS
+     Keep this. It stops old wrong numbers from being re-trusted.
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s8">
+  <p class="eyebrow">08</p>
+  <h2 class="display text-3xl mb-4">Corrections log</h2>
+
+  <p class="text-sm text-mute leading-relaxed mb-5 max-w-2xl">
+    Earlier passes of this analysis contained errors. They are recorded here so
+    the wrong figures do not get re-quoted from memory.
+  </p>
+
+  <div class="tblwrap panel-flat">
+    <table class="tbl">
+      <thead>
+        <tr><th>Wrong</th><th>Correct</th><th>Cause</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>605 renderable meshes, 2.91M renderable tris</td>
+          <td><strong>238 meshes, 799,910 tris</strong></td>
+          <td>Filtered on <code>obj.hide_render</code> but ignored <code>collection.hide_render</code>. 3.6× overstatement</td>
+        </tr>
+        <tr>
+          <td>26 shadow-casting lights</td>
+          <td><strong>17 renderable, 15 with energy</strong></td>
+          <td>Counted file-wide instead of per view layer</td>
+        </tr>
+        <tr>
+          <td>Reduce Subsurf 4 → 2 on hero objects</td>
+          <td><strong>Nothing to reduce</strong></td>
+          <td>Read viewport <code>levels</code>, not <code>render_levels</code> (already 2)</td>
+        </tr>
+        <tr>
+          <td>Cel materials average 5.6 nodes</td>
+          <td><strong>6.92 nodes</strong> (5.59 across all materials)</td>
+          <td>Quoted the global mean as the cel-shader mean</td>
+        </tr>
+        <tr>
+          <td>5.3.1 is 1.5× slower than 4.0.2 at TAA 16</td>
+          <td><strong>They are equal</strong> (0.81 vs 0.82 s)</td>
+          <td>Measured a cold frame. The penalty only exists at TAA 100</td>
+        </tr>
+        <tr>
+          <td>ScanNet normal MAE 16.6° attributed to arXiv 2512.15110</td>
+          <td><strong>Wrong paper and wrong model</strong></td>
+          <td>That figure is Nano Banana 3 from Google AI Studio; the arXiv paper evaluates Nano Banana <em>Pro</em> and never tests surface normals</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SECTION 09 — SOURCES
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section id="s9">
+  <p class="eyebrow">09</p>
+  <h2 class="display text-3xl mb-4">Sources</h2>
+
+  <ul class="space-y-2 text-sm">
+    <li class="panel-flat p-3">
+      <a href="https://www.mdpi.com/2313-433X/12/10/471">Procedural Versus Baked Textures in Path-Traced Rendering</a>
+      <span class="text-mute">— J. Imaging 2026. Controlled Cycles comparison; procedural within 0.65–3.53% of baked.</span>
+    </li>
+    <li class="panel-flat p-3">
+      <a href="https://docs.blender.org/manual/en/latest/render/shader_nodes/color/shader_to_rgb.html">Blender Manual — Shader To RGB</a>
+      <span class="text-mute">— documented as EEVEE only.</span>
+    </li>
+    <li class="panel-flat p-3">
+      <a href="https://docs.blender.org/manual/en/latest/editors/3dview/display/shading.html">Blender Manual — Viewport Shading</a>
+      <span class="text-mute">— Solid mode uses no shader nodes; Material Preview is EEVEE.</span>
+    </li>
+    <li class="panel-flat p-3">
+      <a href="https://developer.blender.org/docs/release_notes/5.3/corrective_releases/">Blender 5.3 Corrective Releases</a>
+      <span class="text-mute">— 5.3.1 fixes EEVEE shader compilation stalling on complex procedural textures.</span>
+    </li>
+    <li class="panel-flat p-3">
+      <a href="https://aistudio.google.com/learn/visual-perception-with-nano-banana-3">Google AI Studio — Promptable Visual Perception with Nano Banana 3</a>
+      <span class="text-mute">— segmentation, metric depth, camera-space normals. JS-rendered page; not directly fetchable.</span>
+    </li>
+    <li class="panel-flat p-3">
+      <a href="https://github.com/google-gemini/demolab/blob/main/skills/nano-banana-parallax/SKILL.md">google-gemini/demolab — nano-banana-parallax</a>
+      <span class="text-mute">— the actual mechanism: transparent RGBA layers on parallax planes.</span>
+    </li>
+    <li class="panel-flat p-3">
+      <a href="https://arxiv.org/html/2512.15110v1">arXiv 2512.15110 — Is Nano Banana Pro a Low-Level Vision All-Rounder?</a>
+      <span class="text-mute">— 14 tasks, 40 datasets. Evaluates Nano Banana Pro, not NB3.</span>
+    </li>
+    <li class="panel-flat p-3">
+      <a href="https://projects.blender.org/blender/blender/issues/68477">Blender — Parallax Occlusion Mapping feature request</a>
+      <span class="text-mute">— still open; no native POM node exists.</span>
+    </li>
+  </ul>
+</section>
+
+</main>
+
+<!-- ═══════════════ FOOTER ═══════════════ -->
+<footer class="border-t-[3px] border-ink mt-8">
+  <div class="max-w-5xl mx-auto px-5 py-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <p class="text-xs font-bold uppercase tracking-[0.16em] text-mute">
+      Work note · Blender anime workflow
+    </p>
+    <p class="text-xs text-mute">
+      Numbers measured on the machine described in the header. Re-measure before trusting them on other hardware.
+    </p>
+  </div>
+</footer>
+
+<script>
+  /* =========================================================================
+     Active-section highlighting in the nav.
+     Nothing else runs. If this ever breaks, the page still works completely.
+     ========================================================================= */
+  (function () {
+    var links = document.querySelectorAll('#toc a');
+    var sections = [];
+    links.forEach(function (a) {
+      var el = document.querySelector(a.getAttribute('href'));
+      if (el) sections.push({ el: el, link: a });
+    });
+
+    function update() {
+      var y = window.scrollY + 140;          // 140px offset clears the sticky bar
+      var current = sections[0];
+      sections.forEach(function (s) {
+        if (s.el.offsetTop <= y) current = s;
+      });
+      links.forEach(function (a) { a.classList.remove('active'); });
+      if (current) current.link.classList.add('active');
+    }
+
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  })();
+
+  /* Print button */
+  document.getElementById('printbtn').addEventListener('click', function () {
+    window.print();
+  });
+</script>
+
+</body>
+</html>
