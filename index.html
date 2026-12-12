@@ -216,16 +216,16 @@
     .hero-scrim {
       background:
         radial-gradient(
-          ellipse 52% 58% at 24% 78%,
-          rgba(5, 6, 11, 0.64) 0%,
-          rgba(5, 6, 11, 0.28) 54%,
+          ellipse 78% 36% at 50% 18%,
+          rgba(5, 6, 11, 0.58) 0%,
+          rgba(5, 6, 11, 0.24) 56%,
           rgba(5, 6, 11, 0.04) 100%
         ),
         linear-gradient(
           180deg,
-          rgba(5, 6, 11, 0.08) 0%,
-          rgba(5, 6, 11, 0.04) 55%,
-          rgba(5, 6, 11, 0.48) 100%
+          rgba(5, 6, 11, 0.42) 0%,
+          rgba(5, 6, 11, 0.06) 38%,
+          rgba(5, 6, 11, 0.16) 100%
         );
     }
 
@@ -708,16 +708,16 @@
 </header>
 
 <!-- ═══════════════ HERO (384x216 HALF-SIZE HALFTONE GRID — DAY/NIGHT CYCLE, CLOUDS, STARS, HOUSE LIGHTS & MOVING TRAIN) ═══════════════ -->
-<div id="hero" class="hero relative overflow-hidden bg-[#05060B] border-b-[3px] border-frame min-h-[calc(100svh_-_var(--header-h))] flex items-end">
+<div id="hero" class="hero relative overflow-hidden bg-[#05060B] border-b-[3px] border-frame min-h-[calc(100svh_-_var(--header-h))] flex items-center">
   <div id="hero-ascii-stage" class="hero-ascii-stage absolute -inset-[14px] z-[1] overflow-hidden pointer-events-none will-change-transform" aria-hidden="true">
     <canvas id="ascii-canvas" class="ascii-canvas block w-full h-full"></canvas>
   </div>
   <div class="hero-scrim absolute inset-0 z-[2] pointer-events-none" aria-hidden="true"></div>
 
-  <div class="hero-inner relative z-[3] w-full max-w-[1360px] mx-auto px-[clamp(16px,3vw,32px)] pt-[clamp(56px,8vw,96px)] pb-[clamp(36px,5vw,56px)] flex items-end">
-    <div class="min-w-0">
-      <h1 class="hero-title reveal font-display font-normal uppercase text-[clamp(2.85rem,8.6vw,6.5rem)] leading-[0.9] tracking-[0.01em] text-ink">
-        Cel-shaded<br>anime in <span class="hero-title-accent inline-block text-ground bg-crimson px-[0.16em] pt-[0.04em] pb-[0.02em] ml-[0.04em] [text-shadow:none] shadow-[5px_5px_0_0_#F3EFE6] -skew-x-6">EEVEE</span>
+  <div class="hero-inner relative z-[3] w-full max-w-[1360px] mx-auto px-[clamp(16px,3vw,32px)] pt-[clamp(36px,6vw,72px)] pb-[clamp(36px,5vw,56px)] flex items-center justify-center">
+    <div class="w-full min-w-0 [container-type:inline-size]">
+      <h1 class="hero-title reveal w-full text-center whitespace-nowrap font-display font-normal uppercase text-[8.4cqw] leading-[0.95] tracking-[0.015em] text-ink">
+        Cel-shaded anime in <span class="hero-title-accent inline-block text-ground bg-crimson px-[0.16em] pt-[0.04em] pb-[0.02em] ml-[0.04em] [text-shadow:none] shadow-[5px_5px_0_0_#F3EFE6] -skew-x-6">EEVEE</span>
       </h1>
     </div>
   </div>
