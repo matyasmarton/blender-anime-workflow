@@ -408,7 +408,8 @@
     overflow: hidden;
     background: #05060B;
     border-bottom: 3px solid var(--frame);
-    min-height: clamp(500px, 72vh, 660px);
+    min-height: calc(100vh - var(--header-h));
+    min-height: calc(100svh - var(--header-h));
     display: flex;
     align-items: flex-end;
   }
